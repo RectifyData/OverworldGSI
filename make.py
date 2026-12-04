@@ -1,7 +1,9 @@
 import datetime
 import json
+import lzma
 import os
 import re
+import shutil
 import tempfile
 import traceback
 import zipfile
@@ -12,6 +14,7 @@ import tools
 from tools.config import DEFAULT_PARTITIONS
 from tools.isa import find_cpu_features
 from tools.aosp_fallback import AospFallbackError, apply_aosp_fallback
+from tools.extractor.formats import sparse
 from tools.porting import naming
 from tools.porting.context import PatchContext
 from tools.porting.pipeline import run as run_patches
@@ -155,6 +158,12 @@ class RomPorter:
             self.log("Unpacking images failed. Check logs.")
             return -1
 
+        if self.aosp_donor:
+            self.logger.set_progress(40)
+            self.logger.set_state("donor")
+            if self._prepare_aosp_donor() != 0:
+                return -1
+
         self.logger.set_progress(50)
         self.logger.set_state("patch")
 
@@ -239,6 +248,65 @@ class RomPorter:
                 return -1
             self.partition_dirs[name] = out
         return 0
+
+    def _prepare_aosp_donor(self) -> int:
+        """Accept an extracted system tree or a raw/sparse/XZ system image."""
+        donor = os.path.abspath(self.aosp_donor)
+        if os.path.isdir(donor):
+            if (
+                not os.path.isfile(os.path.join(donor, "build.prop"))
+                and os.path.isfile(os.path.join(donor, "system", "build.prop"))
+            ):
+                donor = os.path.join(donor, "system")
+            self.aosp_donor = donor
+            return 0
+        if not os.path.isfile(donor):
+            self.log(f"AOSP donor does not exist: {donor}")
+            return -1
+
+        generated = []
+        image_path = donor
+        try:
+            if donor.lower().endswith(".xz"):
+                decoded = os.path.join(self.work_dir, "aosp-donor-decoded.img")
+                self.log("Decompressing AOSP donor image...")
+                with lzma.open(donor, "rb") as source, open(decoded, "wb") as output:
+                    shutil.copyfileobj(source, output, 1024 * 1024)
+                image_path = decoded
+                generated.append(decoded)
+
+            if sparse.is_sparse(image_path):
+                raw_image = os.path.join(self.work_dir, "aosp-donor-raw.img")
+                self.log("Unsparsing AOSP donor image...")
+                if not sparse.unsparse(image_path, raw_image):
+                    raise RuntimeError("could not unsparse AOSP donor image")
+                image_path = raw_image
+                generated.append(raw_image)
+
+            fs_type = tools.detect_filesystem(image_path)
+            if fs_type == "unknown":
+                raise RuntimeError(
+                    "AOSP donor image is not a supported ext4, EROFS or F2FS image"
+                )
+
+            extracted = os.path.join(self.work_dir, "aosp-donor")
+            rc = tools.unpack_filesystem(
+                image_path, extracted, fs_type=fs_type, logger=self.log
+            )
+            if rc != 0:
+                raise RuntimeError("could not extract AOSP donor filesystem")
+            self.aosp_donor = extracted
+            self.log(f"Prepared AOSP donor tree: {extracted}")
+            return 0
+        except (OSError, lzma.LZMAError, RuntimeError, ValueError) as error:
+            self.log(f"AOSP donor preparation failed: {error}")
+            return -1
+        finally:
+            for path in generated:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
 
     def _extract_firmware(self, archive_path: str) -> int:
         self.images_dir = os.path.join(self.work_dir, "images")
