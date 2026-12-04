@@ -43,6 +43,15 @@ Read [legacy setup, CLI options, and examples](docs/legacy-firmware-conversion.m
 
 The legacy tool no longer switches secure ADB properties to insecure values by default. The opt-in `--insecure-adb` flag is for controlled experiments only, **never production releases**.
 
+For ARM64 compatibility experiments, the legacy build also accepts
+`--aosp-donor <system-dir>`: an extracted generic AOSP system tree from the
+same Android SDK and ARM64 architecture. OverworldGSI checks ELF architecture,
+detected newer instructions, donor symlinks and dynamic dependency names,
+backs up replaced files, and writes a JSON report. It never replaces vendor
+or odm partitions. This is a conservative same-path replacement, **not** binary
+translation or a boot-compatibility guarantee. See
+[the AOSP fallback guide](docs/aosp-fallback.md).
+
 ## Compatibility boundaries
 
 - **Treble/VINTF compatibility** depends on the device's vendor image, kernel, VNDK/HAL contracts and architecture. Test on actual hardware.
@@ -58,7 +67,7 @@ On a normal development host:
 python -m pip install -r requirements-dev.txt
 python -m compileall -q cli.py make.py tools tests
 python -m unittest discover -s tests -v
-ruff check tools/extractor/archive.py tools/extractor/postprocess.py tools/extractor/formats/payload.py tests
+ruff check tools/aosp_fallback.py tools/extractor/archive.py tools/extractor/postprocess.py tools/extractor/formats/payload.py tests
 bash -n scripts/build_aosp_gsi.sh
 ```
 
