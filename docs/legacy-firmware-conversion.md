@@ -161,16 +161,18 @@ firmware or URL - Path to the firmware or URL to download it from
 --no-debloat - Keep the apps the patch set would otherwise remove
 --no-merge - Build separate images instead of merging partitions into system
 --avb-key /path/to/key.pem - Sign with the specified RSA private key
---aosp-donor <system-dir> - Use same-SDK AOSP ARM64 binaries as safe fallbacks
+--aosp-donor <system-dir|system.img|system.img.xz> - Use same-SDK AOSP ARM64 binaries as safe fallbacks
 ```
 
 By default, an image is signed with AOSP's AVB RSA-2048 test key. You can pass `--avb-key /path/to/key.pem` to sign with your own RSA private key.
 
 For ARM64 CPU compatibility fallback, build or obtain a generic AOSP image for
-the exact same Android SDK and architecture, extract its system tree, and pass
-it with `--aosp-donor`. See [the fallback guide](aosp-fallback.md) for the
-checks, report, backups and limitations. This replaces eligible files at the
-same path; it does not translate or recompile their instructions.
+the exact same Android SDK and architecture, then pass its extracted system
+tree, raw system.img, sparse system.img, or XZ-compressed system.img.xz with
+`--aosp-donor`. Image files are decompressed and extracted automatically.
+See [the fallback guide](aosp-fallback.md) for checks, reports, backups and
+limitations. This replaces eligible files at the same path; it does not
+translate or recompile their instructions.
 
 To keep separate system and product partitions:
 
