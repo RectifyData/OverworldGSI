@@ -42,7 +42,10 @@ detected newer CPU instructions. A replacement is accepted only when:
 
 The tool preserves the target executable's permission bits, stores originals
 under tmp/<build-name>/aosp-fallback-backup/, and writes a JSON report to
-tmp/<build-name>/aosp-fallback-report.json. Skipped files include a reason.
+tmp/<build-name>/aosp-fallback-report.json. Both the report and original
+binaries are copied to out/<build-name>/ and included in the compressed ZIP.
+Skipped files include a reason. Restore an original by copying its matching
+aosp-fallback-backup/<system-relative-path> back into the extracted system tree.
 
 ## Limitations
 
