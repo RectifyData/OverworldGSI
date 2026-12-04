@@ -603,22 +603,22 @@ class RomPorter:
                 os.path.join(output_dir, self.rom_name, "output.txt"), "w"
             ) as f:
                 f.write(self.build_info_text)
+            output_report = os.path.join(
+                output_dir, self.rom_name, "aosp-fallback-report.json"
+            )
+            output_backup = os.path.join(
+                output_dir, self.rom_name, "aosp-fallback-backup"
+            )
+            if os.path.isfile(output_report):
+                os.remove(output_report)
+            if os.path.isdir(output_backup):
+                shutil.rmtree(output_backup)
             if self.aosp_report_path and os.path.isfile(self.aosp_report_path):
-                shutil.copy2(
-                    self.aosp_report_path,
-                    os.path.join(
-                        output_dir, self.rom_name, "aosp-fallback-report.json"
-                    ),
-                )
+                shutil.copy2(self.aosp_report_path, output_report)
             backup_dir = os.path.join(
                 self.work_dir, "aosp-fallback-backup"
             )
             if os.path.isdir(backup_dir):
-                output_backup = os.path.join(
-                    output_dir, self.rom_name, "aosp-fallback-backup"
-                )
-                if os.path.isdir(output_backup):
-                    shutil.rmtree(output_backup)
                 shutil.copytree(backup_dir, output_backup)
 
         except Exception:
