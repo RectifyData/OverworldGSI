@@ -27,6 +27,7 @@ STATES = {
     "unpack": "unpacking images",
     "patch": "patching",
     "prepare": "preparing",
+    "fallback": "AOSP ARM64 fallback",
     "mke2fs": "making image",
     "sign": "signing image",
     "done": "done",
