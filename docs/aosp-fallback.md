@@ -11,9 +11,12 @@ OverworldGSI's existing instruction-feature detector.
 ## Prepare a donor
 
 Build a generic AOSP image for the same Android release and the gsi_arm64
-target, then extract its system.img into a directory. The directory must have
-a build.prop at its root (or system/build.prop) and the normal system tree,
-including paths such as bin/, lib64/, apex/ and framework/.
+target. You can pass the extracted system directory, raw system.img, sparse
+system.img, or the compressed system.img.xz produced by OverworldGSI's AOSP
+builder. Image inputs are automatically decompressed (XZ), unsparsed when
+needed, and extracted with OverworldGSI's filesystem tools. The resulting
+tree must contain build.prop and normal system paths such as bin/, lib64/,
+apex/ and framework/.
 
 The donor Android SDK must exactly match the firmware being converted. Do not
 use a donor from a different Android release or a 32-bit/x86 build.
@@ -21,7 +24,7 @@ use a donor from a different Android release or a 32-bit/x86 build.
 ## Use it
 
     python cli.py build my-port /path/to/factory-firmware.zip \
-      --aosp-donor /path/to/extracted-aosp-system \
+      --aosp-donor /path/to/OverworldGSI-android17-release-gsi_arm64-userdebug-system.img.xz \
       --compress
 
 Without --aosp-donor, the existing build behavior is unchanged.
