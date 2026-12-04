@@ -698,6 +698,17 @@ class RomPorter:
                     )
                     if os.path.isfile(report):
                         package.write(report, arcname="aosp-fallback-report.json")
+                    backup = os.path.join(
+                        output_dir, self.rom_name, "aosp-fallback-backup"
+                    )
+                    if os.path.isdir(backup):
+                        for current, _, filenames in os.walk(backup):
+                            for filename in filenames:
+                                path = os.path.join(current, filename)
+                                arcname = os.path.relpath(
+                                    path, os.path.join(output_dir, self.rom_name)
+                                )
+                                package.write(path, arcname=arcname)
 
                 if (
                     not os.path.isfile(archive)
