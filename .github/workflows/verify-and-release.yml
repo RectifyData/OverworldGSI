@@ -35,7 +35,7 @@ jobs:
         run: bash -n scripts/build_aosp_gsi.sh
 
       - name: Lint changed extraction and smoke tests
-        run: python -m ruff check tools/extractor/archive.py tools/extractor/postprocess.py tools/extractor/formats/payload.py scripts/boot_smoke.py tests
+        run: python -m ruff check tools/aosp_fallback.py tools/extractor/archive.py tools/extractor/postprocess.py tools/extractor/formats/payload.py scripts/boot_smoke.py tests
 
       - name: Run extraction regression tests
         run: python -m unittest discover -s tests -v
