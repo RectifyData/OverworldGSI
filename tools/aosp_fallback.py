@@ -262,7 +262,6 @@ def _atomic_copy(source: Path, destination: Path, mode: int) -> None:
     os.close(fd)
     try:
         shutil.copyfile(source, temporary)
-        shutil.copystat(source, temporary, follow_symlinks=True)
         os.chmod(temporary, mode)
         os.replace(temporary, destination)
     finally:
@@ -296,6 +295,19 @@ def apply_aosp_fallback(
         raise AospFallbackError(
             "Android SDK mismatch: target "
             f"{target_info['sdk']} vs AOSP donor {donor_info['sdk']}"
+        )
+
+    donor_has_arm64 = False
+    for donor_file in _iter_elf_files(donor):
+        try:
+            if read_aarch64_elf(donor_file) is not None:
+                donor_has_arm64 = True
+                break
+        except AospFallbackError:
+            continue
+    if not donor_has_arm64:
+        raise AospFallbackError(
+            "AOSP donor contains no valid ELF64/AArch64 binaries"
         )
 
     available = _available_library_names(target)
@@ -367,8 +379,7 @@ def apply_aosp_fallback(
         for target_path, donor_file, relative, features, needed in plan:
             backup = backups / Path(relative)
             backup.parent.mkdir(parents=True, exist_ok=True)
-            if not backup.exists():
-                shutil.copy2(target_path, backup, follow_symlinks=False)
+            shutil.copy2(target_path, backup, follow_symlinks=False)
             original_mode = stat.S_IMODE(target_path.stat().st_mode)
             _atomic_copy(donor_file, target_path, original_mode)
             applied.append((target_path, backup, original_mode))
