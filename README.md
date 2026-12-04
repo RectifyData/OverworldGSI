@@ -49,9 +49,10 @@ AOSP system tree or an AOSP system image from the same Android SDK and ARM64
 architecture. Sparse images and XZ-compressed images are extracted automatically.
 OverworldGSI checks ELF architecture,
 detected newer instructions, donor symlinks and dynamic dependency names,
-backs up replaced files, and writes a JSON report. It never replaces vendor
-or odm partitions. This is a conservative same-path replacement, **not** binary
-translation or a boot-compatibility guarantee. See
+backs up replaced files, and writes a JSON report plus the original binaries to the output directory
+and ZIP for rollback. It never replaces vendor or odm partitions. This is a
+conservative same-path replacement, **not** binary translation or a
+boot-compatibility guarantee. See
 [the AOSP fallback guide](docs/aosp-fallback.md).
 
 ## Compatibility boundaries
