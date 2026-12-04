@@ -44,8 +44,10 @@ Read [legacy setup, CLI options, and examples](docs/legacy-firmware-conversion.m
 The legacy tool no longer switches secure ADB properties to insecure values by default. The opt-in `--insecure-adb` flag is for controlled experiments only, **never production releases**.
 
 For ARM64 compatibility experiments, the legacy build also accepts
-`--aosp-donor <system-dir>`: an extracted generic AOSP system tree from the
-same Android SDK and ARM64 architecture. OverworldGSI checks ELF architecture,
+`--aosp-donor <system-dir|system.img|system.img.xz>`: an extracted generic
+AOSP system tree or an AOSP system image from the same Android SDK and ARM64
+architecture. Sparse images and XZ-compressed images are extracted automatically.
+OverworldGSI checks ELF architecture,
 detected newer instructions, donor symlinks and dynamic dependency names,
 backs up replaced files, and writes a JSON report. It never replaces vendor
 or odm partitions. This is a conservative same-path replacement, **not** binary
