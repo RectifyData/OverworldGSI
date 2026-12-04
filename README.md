@@ -18,7 +18,9 @@ The official AOSP GSI workflow offers **Android 17 and 16** build inputs. An And
 3. Under **Actions → Build genuine AOSP GSI → Run workflow**, choose `android17-release` or `android16-release`, a GSI architecture and `userdebug` or `user`.
 4. The workflow downloads the official AOSP manifest, syncs sources, selects the `gsi_*` target, builds the system image, checks the output, creates an XZ-compressed image with SHA-256 checksums and source manifest, and publishes a **prerelease** when selected.
 
-Source: [`scripts/build_aosp_gsi.sh`](scripts/build_aosp_gsi.sh). The pipeline fails when source sync, target selection, image building, image verification, or release publishing fails. No empty placeholder image is published.
+The builder checks free disk space and installed RAM **on every run**, including when reusing an existing checkout. Defaults are 400 GiB free disk and 64 GiB RAM. Parallelism and resource thresholds are validated before source sync begins.
+
+Source: [`scripts/build_aosp_gsi.sh`](scripts/build_aosp_gsi.sh). The pipeline fails when host preflight, source sync, target selection, image building, image verification, or release publishing fails. No empty placeholder image is published.
 
 ### Run locally on a capable Linux machine
 
