@@ -14,7 +14,8 @@ from tools.aosp_fallback import AospFallbackError, apply_aosp_fallback
 def write_props(root, sdk="34"):
     root.mkdir(parents=True, exist_ok=True)
     (root / "build.prop").write_text(
-        f"ro.build.version.sdk={sdk}\nro.build.version.release=14\n",
+        f"ro.build.version.sdk={sdk}\nro.build.version.release=14\n"
+        "ro.product.cpu.abi=arm64-v8a\n",
         encoding="utf-8",
     )
 
@@ -130,6 +131,33 @@ class AospFallbackTests(unittest.TestCase):
         self.assertEqual(result["replaced_count"], 1)
         self.assertEqual(target_file.read_bytes(),
                          (self.donor / "bin/toybox.aosp").read_bytes())
+
+    def test_missing_dependency_is_not_replaced(self):
+        target_file = self.target / "bin/init"
+        donor_file = self.donor / "bin/init"
+        write_elf(target_file)
+        write_elf(donor_file, needed=("libmissing.so",))
+        with patch("tools.aosp_fallback.find_cpu_features", side_effect=self._features):
+            result = apply_aosp_fallback(
+                self.target, self.donor, backup_dir=self.backups,
+                report_path=self.report,
+            )
+        self.assertEqual(result["replaced_count"], 0)
+        self.assertIn("libmissing.so", result["files"][0]["reason"])
+
+    def test_donor_symlink_cannot_escape_tree(self):
+        target_file = self.target / "bin/init"
+        donor_file = self.donor / "bin/init"
+        write_elf(target_file)
+        donor_file.parent.mkdir(parents=True, exist_ok=True)
+        donor_file.symlink_to("/etc/passwd")
+        with patch("tools.aosp_fallback.find_cpu_features", side_effect=self._features):
+            result = apply_aosp_fallback(
+                self.target, self.donor, backup_dir=self.backups,
+                report_path=self.report,
+            )
+        self.assertEqual(result["replaced_count"], 0)
+        self.assertIn("escapes", result["files"][0]["reason"])
 
     def test_target_executable_mode_is_preserved(self):
         target_file = self.target / "bin/init"
