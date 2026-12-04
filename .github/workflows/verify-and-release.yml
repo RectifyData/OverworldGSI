@@ -3,8 +3,7 @@ name: OverworldGSI verification and previews
 on:
   push:
     branches:
-      - main
-      - feature/extraction-integrity-v1
+      - "**"
   pull_request:
     branches: [main]
   workflow_dispatch:
