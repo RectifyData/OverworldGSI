@@ -386,7 +386,7 @@ def apply_aosp_fallback(
             entry = next(item for item in results if item["path"] == relative)
             entry.update({
                 "status": "replaced",
-                "backup": str(backup),
+                "backup": f"aosp-fallback-backup/{relative}",
                 "original_sha256": _sha256(backup),
                 "replacement_sha256": _sha256(target_path),
                 "dependencies": needed,
