@@ -187,6 +187,8 @@ class RomPorter:
                 self.work_dir, "aosp-fallback-report.json"
             )
             try:
+                if os.path.exists(self.aosp_report_path):
+                    os.remove(self.aosp_report_path)
                 self.aosp_report = apply_aosp_fallback(
                     self._get_system_root(),
                     self.aosp_donor,
@@ -597,6 +599,13 @@ class RomPorter:
                 os.path.join(output_dir, self.rom_name, "output.txt"), "w"
             ) as f:
                 f.write(self.build_info_text)
+            if self.aosp_report_path and os.path.isfile(self.aosp_report_path):
+                shutil.copy2(
+                    self.aosp_report_path,
+                    os.path.join(
+                        output_dir, self.rom_name, "aosp-fallback-report.json"
+                    ),
+                )
 
         except Exception:
             traceback.print_exc()
@@ -670,6 +679,11 @@ class RomPorter:
                 ) as package:
                     for part, image in self.output_images.items():
                         package.write(image, arcname=f"{part}.img")
+                    report = os.path.join(
+                        output_dir, self.rom_name, "aosp-fallback-report.json"
+                    )
+                    if os.path.isfile(report):
+                        package.write(report, arcname="aosp-fallback-report.json")
 
                 if (
                     not os.path.isfile(archive)
