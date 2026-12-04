@@ -167,6 +167,13 @@ def cmd_build(args):
     wt.insecure_adb = args.insecure_adb
     wt.no_merge = args.no_merge
     wt.avb_key = args.avb_key
+    wt.aosp_donor = args.aosp_donor
+    if wt.aosp_donor and not os.path.isdir(wt.aosp_donor):
+        print(
+            f"AOSP donor must be an extracted system directory: {wt.aosp_donor}",
+            file=sys.stderr,
+        )
+        return 2
 
     with buildlock.hold(on_busy=wait_for_lock):
         if "://" in args.source:
@@ -196,6 +203,8 @@ def cmd_build(args):
         print(image)
     if args.compress:
         print(f"{wt.output_path}.zip")
+    if wt.aosp_report_path:
+        print(f"AOSP fallback report: {wt.aosp_report_path}")
     return 0
 
 
@@ -309,7 +318,7 @@ def avb_key_path(value):
 def main():
     configure_environment()
     ap = argparse.ArgumentParser(
-        description="CLI entry point for mysticgsi builds."
+        description="CLI entry point for OverworldGSI firmware builds."
     )
     sub = ap.add_subparsers(dest="command", required=True)
 
@@ -347,6 +356,14 @@ def main():
     build.add_argument(
         "--insecure-adb", action="store_true",
         help="opt in to insecure debugging (legacy conversion; not recommended)",
+    )
+    build.add_argument(
+        "--aosp-donor",
+        metavar="SYSTEM_DIR",
+        help=(
+            "optional extracted, same-Android-SDK generic AOSP ARM64 system "
+            "tree; replaces eligible newer-instruction ELFs"
+        ),
     )
     build.set_defaults(func=cmd_build)
 
