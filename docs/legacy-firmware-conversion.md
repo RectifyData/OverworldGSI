@@ -101,7 +101,8 @@ python -m venv .venv
 
 ```sh
 nix --extra-experimental-features 'nix-command flakes' develop
-python3 cli.py build <name> <firmware> --type <type>
+python3 cli.py build <name> <firmware> --type <type> \
+    --aosp-donor /path/to/extracted-aosp-system
 ```
 
 </details>
@@ -124,7 +125,8 @@ python -m venv .venv
 ## Usage
 
 ```sh
-.venv/bin/python cli.py build <name> <firmware|URL> [--type <type>] [--compress]
+.venv/bin/python cli.py build <name> <firmware|URL> [--type <type>] [--compress] \
+    [--aosp-donor <system-dir>]
 .venv/bin/python cli.py rebuild <name> [--compress]
 .venv/bin/python cli.py list
 .venv/bin/python cli.py clean
@@ -159,9 +161,18 @@ firmware or URL - Path to the firmware or URL to download it from
 --no-debloat - Keep the apps the patch set would otherwise remove
 --no-merge - Build separate images instead of merging partitions into system
 --avb-key /path/to/key.pem - Sign with the specified RSA private key
+--aosp-donor <system-dir|system.img|system.img.xz> - Use same-SDK AOSP ARM64 binaries as safe fallbacks
 ```
 
 By default, an image is signed with AOSP's AVB RSA-2048 test key. You can pass `--avb-key /path/to/key.pem` to sign with your own RSA private key.
+
+For ARM64 CPU compatibility fallback, build or obtain a generic AOSP image for
+the exact same Android SDK and architecture, then pass its extracted system
+tree, raw system.img, sparse system.img, or XZ-compressed system.img.xz with
+`--aosp-donor`. Image files are decompressed and extracted automatically.
+See [the fallback guide](aosp-fallback.md) for checks, reports, backups and
+limitations. This replaces eligible files at the same path; it does not
+translate or recompile their instructions.
 
 To keep separate system and product partitions:
 

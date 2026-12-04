@@ -18,7 +18,9 @@ The official AOSP GSI workflow offers **Android 17 and 16** build inputs. An And
 3. Under **Actions → Build genuine AOSP GSI → Run workflow**, choose `android17-release` or `android16-release`, a GSI architecture and `userdebug` or `user`.
 4. The workflow downloads the official AOSP manifest, syncs sources, selects the `gsi_*` target, builds the system image, checks the output, creates an XZ-compressed image with SHA-256 checksums and source manifest, and publishes a **prerelease** when selected.
 
-Source: [`scripts/build_aosp_gsi.sh`](scripts/build_aosp_gsi.sh). The pipeline fails when source sync, target selection, image building, image verification, or release publishing fails. No empty placeholder image is published.
+The builder checks free disk space and installed RAM **on every run**, including when reusing an existing checkout. Defaults are 400 GiB free disk and 64 GiB RAM. Parallelism and resource thresholds are validated before source sync begins.
+
+Source: [`scripts/build_aosp_gsi.sh`](scripts/build_aosp_gsi.sh). The pipeline fails when host preflight, source sync, target selection, image building, image verification, or release publishing fails. No empty placeholder image is published.
 
 ### Run locally on a capable Linux machine
 
@@ -41,6 +43,18 @@ Read [legacy setup, CLI options, and examples](docs/legacy-firmware-conversion.m
 
 The legacy tool no longer switches secure ADB properties to insecure values by default. The opt-in `--insecure-adb` flag is for controlled experiments only, **never production releases**.
 
+For ARM64 compatibility experiments, the legacy build also accepts
+`--aosp-donor <system-dir|system.img|system.img.xz>`: an extracted generic
+AOSP system tree or an AOSP system image from the same Android SDK and ARM64
+architecture. Sparse images and XZ-compressed images are extracted automatically.
+OverworldGSI checks ELF architecture,
+detected newer instructions, donor symlinks and dynamic dependency names,
+backs up replaced files, and writes a JSON report plus the original binaries to the output directory
+and ZIP for rollback. It never replaces vendor or odm partitions. This is a
+conservative same-path replacement, **not** binary translation or a
+boot-compatibility guarantee. See
+[the AOSP fallback guide](docs/aosp-fallback.md).
+
 ## Compatibility boundaries
 
 - **Treble/VINTF compatibility** depends on the device's vendor image, kernel, VNDK/HAL contracts and architecture. Test on actual hardware.
@@ -56,7 +70,7 @@ On a normal development host:
 python -m pip install -r requirements-dev.txt
 python -m compileall -q cli.py make.py tools tests
 python -m unittest discover -s tests -v
-ruff check tools/extractor/archive.py tools/extractor/postprocess.py tools/extractor/formats/payload.py tests
+ruff check tools/aosp_fallback.py tools/extractor/archive.py tools/extractor/postprocess.py tools/extractor/formats/payload.py tests
 bash -n scripts/build_aosp_gsi.sh
 ```
 

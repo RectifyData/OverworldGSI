@@ -1,7 +1,9 @@
 import datetime
 import json
+import lzma
 import os
 import re
+import shutil
 import tempfile
 import traceback
 import zipfile
@@ -11,6 +13,8 @@ import fsops
 import tools
 from tools.config import DEFAULT_PARTITIONS
 from tools.isa import find_cpu_features
+from tools.aosp_fallback import AospFallbackError, apply_aosp_fallback
+from tools.extractor.formats import sparse
 from tools.porting import naming
 from tools.porting.context import PatchContext
 from tools.porting.pipeline import run as run_patches
@@ -101,6 +105,9 @@ class RomPorter:
         self.avb_key = None
         self.work_dir = f"{tmp_dir}/{rom_name}"
         self.cpu_warning = ""
+        self.aosp_donor: str | None = None
+        self.aosp_report: dict | None = None
+        self.aosp_report_path: str | None = None
 
     @property
     def partition_dirs(self) -> dict[str, str]:
@@ -151,6 +158,12 @@ class RomPorter:
             self.log("Unpacking images failed. Check logs.")
             return -1
 
+        if self.aosp_donor:
+            self.logger.set_progress(40)
+            self.logger.set_state("donor")
+            if self._prepare_aosp_donor() != 0:
+                return -1
+
         self.logger.set_progress(50)
         self.logger.set_state("patch")
 
@@ -166,6 +179,36 @@ class RomPorter:
         if res != 0:
             self.log("Preparing failed. Check logs")
             return -1
+
+        if self.aosp_donor:
+            self.logger.set_progress(82)
+            self.logger.set_state("fallback")
+            self.aosp_report_path = os.path.join(
+                self.work_dir, "aosp-fallback-report.json"
+            )
+            try:
+                if os.path.exists(self.aosp_report_path):
+                    os.remove(self.aosp_report_path)
+                backup_dir = os.path.join(
+                    self.work_dir, "aosp-fallback-backup"
+                )
+                if os.path.isdir(backup_dir):
+                    shutil.rmtree(backup_dir)
+                self.aosp_report = apply_aosp_fallback(
+                    self._get_system_root(),
+                    self.aosp_donor,
+                    backup_dir=backup_dir,
+                    report_path=self.aosp_report_path,
+                    logger=self.log,
+                )
+                self.log(
+                    "AOSP ARM64 fallback: "
+                    f"{self.aosp_report['replaced_count']} replaced, "
+                    f"{self.aosp_report['skipped_count']} skipped"
+                )
+            except (OSError, AospFallbackError) as error:
+                self.log(f"AOSP ARM64 fallback failed: {error}")
+                return -1
 
         self.logger.set_progress(90)
 
@@ -210,6 +253,65 @@ class RomPorter:
                 return -1
             self.partition_dirs[name] = out
         return 0
+
+    def _prepare_aosp_donor(self) -> int:
+        """Accept an extracted system tree or a raw/sparse/XZ system image."""
+        donor = os.path.abspath(self.aosp_donor)
+        if os.path.isdir(donor):
+            if (
+                not os.path.isfile(os.path.join(donor, "build.prop"))
+                and os.path.isfile(os.path.join(donor, "system", "build.prop"))
+            ):
+                donor = os.path.join(donor, "system")
+            self.aosp_donor = donor
+            return 0
+        if not os.path.isfile(donor):
+            self.log(f"AOSP donor does not exist: {donor}")
+            return -1
+
+        generated = []
+        image_path = donor
+        try:
+            if donor.lower().endswith(".xz"):
+                decoded = os.path.join(self.work_dir, "aosp-donor-decoded.img")
+                self.log("Decompressing AOSP donor image...")
+                with lzma.open(donor, "rb") as source, open(decoded, "wb") as output:
+                    shutil.copyfileobj(source, output, 1024 * 1024)
+                image_path = decoded
+                generated.append(decoded)
+
+            if sparse.is_sparse(image_path):
+                raw_image = os.path.join(self.work_dir, "aosp-donor-raw.img")
+                self.log("Unsparsing AOSP donor image...")
+                if not sparse.unsparse(image_path, raw_image):
+                    raise RuntimeError("could not unsparse AOSP donor image")
+                image_path = raw_image
+                generated.append(raw_image)
+
+            fs_type = tools.detect_filesystem(image_path)
+            if fs_type == "unknown":
+                raise RuntimeError(
+                    "AOSP donor image is not a supported ext4, EROFS or F2FS image"
+                )
+
+            extracted = os.path.join(self.work_dir, "aosp-donor")
+            rc = tools.unpack_filesystem(
+                image_path, extracted, fs_type=fs_type, logger=self.log
+            )
+            if rc != 0:
+                raise RuntimeError("could not extract AOSP donor filesystem")
+            self.aosp_donor = extracted
+            self.log(f"Prepared AOSP donor tree: {extracted}")
+            return 0
+        except Exception as error:
+            self.log(f"AOSP donor preparation failed: {error}")
+            return -1
+        finally:
+            for path in generated:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
 
     def _extract_firmware(self, archive_path: str) -> int:
         self.images_dir = os.path.join(self.work_dir, "images")
@@ -482,6 +584,13 @@ class RomPorter:
                 self.build_info_text += (
                     f"CPU compatibility: {self.cpu_warning}\n"
                 )
+            if self.aosp_report is not None:
+                self.build_info_text += (
+                    "AOSP ARM64 fallback: "
+                    f"{self.aosp_report['replaced_count']} files replaced; "
+                    f"report: {self.aosp_report_path}\n"
+                    f"Original files: out/{self.rom_name}/aosp-fallback-backup\n"
+                )
             self.build_info_text += (
                 f"Raw Image Size: {bytes_to_human(system_size)}\n"
             )
@@ -494,6 +603,23 @@ class RomPorter:
                 os.path.join(output_dir, self.rom_name, "output.txt"), "w"
             ) as f:
                 f.write(self.build_info_text)
+            output_report = os.path.join(
+                output_dir, self.rom_name, "aosp-fallback-report.json"
+            )
+            output_backup = os.path.join(
+                output_dir, self.rom_name, "aosp-fallback-backup"
+            )
+            if os.path.isfile(output_report):
+                os.remove(output_report)
+            if os.path.isdir(output_backup):
+                shutil.rmtree(output_backup)
+            if self.aosp_report_path and os.path.isfile(self.aosp_report_path):
+                shutil.copy2(self.aosp_report_path, output_report)
+            backup_dir = os.path.join(
+                self.work_dir, "aosp-fallback-backup"
+            )
+            if os.path.isdir(backup_dir):
+                shutil.copytree(backup_dir, output_backup)
 
         except Exception:
             traceback.print_exc()
@@ -567,6 +693,22 @@ class RomPorter:
                 ) as package:
                     for part, image in self.output_images.items():
                         package.write(image, arcname=f"{part}.img")
+                    report = os.path.join(
+                        output_dir, self.rom_name, "aosp-fallback-report.json"
+                    )
+                    if os.path.isfile(report):
+                        package.write(report, arcname="aosp-fallback-report.json")
+                    backup = os.path.join(
+                        output_dir, self.rom_name, "aosp-fallback-backup"
+                    )
+                    if os.path.isdir(backup):
+                        for current, _, filenames in os.walk(backup):
+                            for filename in filenames:
+                                path = os.path.join(current, filename)
+                                arcname = os.path.relpath(
+                                    path, os.path.join(output_dir, self.rom_name)
+                                )
+                                package.write(path, arcname=arcname)
 
                 if (
                     not os.path.isfile(archive)
