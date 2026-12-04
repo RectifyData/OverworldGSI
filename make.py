@@ -298,7 +298,7 @@ class RomPorter:
             self.aosp_donor = extracted
             self.log(f"Prepared AOSP donor tree: {extracted}")
             return 0
-        except (OSError, lzma.LZMAError, RuntimeError, ValueError) as error:
+        except Exception as error:
             self.log(f"AOSP donor preparation failed: {error}")
             return -1
         finally:
