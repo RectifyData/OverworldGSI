@@ -58,6 +58,7 @@ class AospFallbackTests(unittest.TestCase):
         self.report = self.root / "report.json"
         write_props(self.target)
         write_props(self.donor)
+        write_elf(self.donor / "bin/linker64")
         (self.target / "lib64").mkdir()
         (self.target / "lib64/libc.so").write_bytes(b"libc")
 
