@@ -30,7 +30,11 @@ use a donor from a different Android release or a 32-bit/x86 build.
 Without --aosp-donor, the existing build behavior is unchanged.
 
 The fallback scans the extracted system tree for ELF64/AArch64 files with
-detected newer CPU instructions. A replacement is accepted only when:
+detected newer CPU instructions. The current scanner uses a maintained set of
+instruction patterns; it is not a complete AArch64 decoder, so a clean scan
+does not prove every binary is ARMv8.0-A-only. Review the report and treat this
+as a conservative compatibility aid, not an ISA certification. A replacement
+is accepted only when:
 
 - The target and donor Android SDK values match.
 - The donor has the exact same relative path and resolves to a regular file
