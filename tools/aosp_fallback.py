@@ -185,7 +185,32 @@ def read_android_properties(root: str | Path) -> dict[str, str]:
                or values.get("ro.system.build.version.release")
                or values.get("ro.build.version.codename")
                or "")
-    return {"sdk": sdk, "release": release, "build_prop": str(prop)}
+    abi_values = [
+        values.get(key, "")
+        for key in (
+            "ro.product.cpu.abi",
+            "ro.product.cpu.abi64",
+            "ro.product.cpu.abilist",
+            "ro.product.cpu.abilist64",
+            "ro.vendor.product.cpu.abilist64",
+        )
+    ]
+    abi_tokens = {
+        token.strip()
+        for value in abi_values
+        for token in value.split(",")
+        if token.strip()
+    }
+    if abi_tokens and "arm64-v8a" not in abi_tokens:
+        raise AospFallbackError(
+            f"system tree does not advertise arm64-v8a: {prop}"
+        )
+    return {
+        "sdk": sdk,
+        "release": release,
+        "abi": sorted(abi_tokens),
+        "build_prop": str(prop),
+    }
 
 
 def _sha256(path: Path) -> str:
@@ -276,11 +301,16 @@ def apply_aosp_fallback(
     available = _available_library_names(target)
     plan: list[tuple[Path, Path, str, list[str], list[str]]] = []
     results: list[dict[str, Any]] = []
+    saw_aarch64 = False
 
     for target_path in _iter_elf_files(target):
-        target_elf = read_aarch64_elf(target_path)
+        try:
+            target_elf = read_aarch64_elf(target_path)
+        except AospFallbackError:
+            continue
         if target_elf is None:
             continue
+        saw_aarch64 = True
         features = find_cpu_features(str(target_path))
         if features is None or not features:
             continue
@@ -320,8 +350,18 @@ def apply_aosp_fallback(
             entry["reason"] = str(error)
         results.append(entry)
 
+    if not saw_aarch64:
+        raise AospFallbackError(
+            "target system contains no valid ELF64/AArch64 binaries"
+        )
+
     backups = Path(backup_dir).resolve()
     report = Path(report_path).resolve()
+    if any(_inside(root, path) for root in (target, donor)
+           for path in (backups, report)):
+        raise AospFallbackError(
+            "backup and report paths must remain outside target and donor trees"
+        )
     applied: list[tuple[Path, Path, int]] = []
     try:
         for target_path, donor_file, relative, features, needed in plan:
@@ -363,6 +403,23 @@ def apply_aosp_fallback(
             "Device boot, vendor HAL, kernel, VINTF, SELinux and hardware compatibility still require testing.",
         ],
     }
-    report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    try:
+        report.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary = tempfile.mkstemp(
+            prefix=f".{report.name}.", dir=report.parent
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(payload, stream, indent=2)
+                stream.write("\n")
+            os.replace(temporary, report)
+        finally:
+            try:
+                os.unlink(temporary)
+            except FileNotFoundError:
+                pass
+    except Exception:
+        for target_path, backup, mode in reversed(applied):
+            _atomic_copy(backup, target_path, mode)
+        raise
     return payload
