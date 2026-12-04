@@ -27,6 +27,7 @@ STATES = {
     "unpack": "unpacking images",
     "patch": "patching",
     "prepare": "preparing",
+    "donor": "preparing AOSP donor",
     "fallback": "AOSP ARM64 fallback",
     "mke2fs": "making image",
     "sign": "signing image",
@@ -169,9 +170,11 @@ def cmd_build(args):
     wt.no_merge = args.no_merge
     wt.avb_key = args.avb_key
     wt.aosp_donor = args.aosp_donor
-    if wt.aosp_donor and not os.path.isdir(wt.aosp_donor):
+    if wt.aosp_donor and not (
+        os.path.isdir(wt.aosp_donor) or os.path.isfile(wt.aosp_donor)
+    ):
         print(
-            f"AOSP donor must be an extracted system directory: {wt.aosp_donor}",
+            f"AOSP donor must be a system directory or image file: {wt.aosp_donor}",
             file=sys.stderr,
         )
         return 2
