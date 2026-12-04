@@ -365,8 +365,8 @@ def main():
         "--aosp-donor",
         metavar="SYSTEM_DIR",
         help=(
-            "optional extracted, same-Android-SDK generic AOSP ARM64 system "
-            "tree; replaces eligible newer-instruction ELFs"
+            "same-SDK generic AOSP ARM64 system directory or system image "
+            "(raw, sparse or XZ); replaces eligible newer-instruction ELFs"
         ),
     )
     build.set_defaults(func=cmd_build)
