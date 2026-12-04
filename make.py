@@ -11,6 +11,7 @@ import fsops
 import tools
 from tools.config import DEFAULT_PARTITIONS
 from tools.isa import find_cpu_features
+from tools.aosp_fallback import AospFallbackError, apply_aosp_fallback
 from tools.porting import naming
 from tools.porting.context import PatchContext
 from tools.porting.pipeline import run as run_patches
@@ -101,6 +102,9 @@ class RomPorter:
         self.avb_key = None
         self.work_dir = f"{tmp_dir}/{rom_name}"
         self.cpu_warning = ""
+        self.aosp_donor: str | None = None
+        self.aosp_report: dict | None = None
+        self.aosp_report_path: str | None = None
 
     @property
     def partition_dirs(self) -> dict[str, str]:
@@ -166,6 +170,31 @@ class RomPorter:
         if res != 0:
             self.log("Preparing failed. Check logs")
             return -1
+
+        if self.aosp_donor:
+            self.logger.set_progress(82)
+            self.logger.set_state("fallback")
+            self.aosp_report_path = os.path.join(
+                self.work_dir, "aosp-fallback-report.json"
+            )
+            try:
+                self.aosp_report = apply_aosp_fallback(
+                    self._get_system_root(),
+                    self.aosp_donor,
+                    backup_dir=os.path.join(
+                        self.work_dir, "aosp-fallback-backup"
+                    ),
+                    report_path=self.aosp_report_path,
+                    logger=self.log,
+                )
+                self.log(
+                    "AOSP ARM64 fallback: "
+                    f"{self.aosp_report['replaced_count']} replaced, "
+                    f"{self.aosp_report['skipped_count']} skipped"
+                )
+            except (OSError, AospFallbackError) as error:
+                self.log(f"AOSP ARM64 fallback failed: {error}")
+                return -1
 
         self.logger.set_progress(90)
 
@@ -481,6 +510,12 @@ class RomPorter:
             if self.cpu_warning:
                 self.build_info_text += (
                     f"CPU compatibility: {self.cpu_warning}\n"
+                )
+            if self.aosp_report is not None:
+                self.build_info_text += (
+                    "AOSP ARM64 fallback: "
+                    f"{self.aosp_report['replaced_count']} files replaced; "
+                    f"report: {self.aosp_report_path}\n"
                 )
             self.build_info_text += (
                 f"Raw Image Size: {bytes_to_human(system_size)}\n"
