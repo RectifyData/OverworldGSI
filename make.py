@@ -189,12 +189,15 @@ class RomPorter:
             try:
                 if os.path.exists(self.aosp_report_path):
                     os.remove(self.aosp_report_path)
+                backup_dir = os.path.join(
+                    self.work_dir, "aosp-fallback-backup"
+                )
+                if os.path.isdir(backup_dir):
+                    shutil.rmtree(backup_dir)
                 self.aosp_report = apply_aosp_fallback(
                     self._get_system_root(),
                     self.aosp_donor,
-                    backup_dir=os.path.join(
-                        self.work_dir, "aosp-fallback-backup"
-                    ),
+                    backup_dir=backup_dir,
                     report_path=self.aosp_report_path,
                     logger=self.log,
                 )
@@ -586,6 +589,7 @@ class RomPorter:
                     "AOSP ARM64 fallback: "
                     f"{self.aosp_report['replaced_count']} files replaced; "
                     f"report: {self.aosp_report_path}\n"
+                    f"Original files: out/{self.rom_name}/aosp-fallback-backup\n"
                 )
             self.build_info_text += (
                 f"Raw Image Size: {bytes_to_human(system_size)}\n"
@@ -606,6 +610,16 @@ class RomPorter:
                         output_dir, self.rom_name, "aosp-fallback-report.json"
                     ),
                 )
+            backup_dir = os.path.join(
+                self.work_dir, "aosp-fallback-backup"
+            )
+            if os.path.isdir(backup_dir):
+                output_backup = os.path.join(
+                    output_dir, self.rom_name, "aosp-fallback-backup"
+                )
+                if os.path.isdir(output_backup):
+                    shutil.rmtree(output_backup)
+                shutil.copytree(backup_dir, output_backup)
 
         except Exception:
             traceback.print_exc()
