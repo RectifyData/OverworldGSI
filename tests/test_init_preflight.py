@@ -99,6 +99,14 @@ class InitPreflightTests(unittest.TestCase):
             report = verify_system_root(system, "arm64")
             self.assertTrue(any("ELF machine" in e for e in report["errors"]))
 
+    def test_interpreter_path_cannot_escape_system_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            system = self.make_system(Path(temp))
+            write_elf(system / "bin/init", interpreter="/system/../../etc/passwd")
+            report = verify_system_root(system, "arm64")
+            self.assertTrue(any("unexpected ELF interpreter" in e for e in report["errors"]))
+            self.assertNotIn("system_init_interpreter", report["checks"])
+
     def test_non_executable_interpreter_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             system = self.make_system(Path(temp))

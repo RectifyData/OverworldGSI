@@ -89,6 +89,17 @@ def inspect_elf(path: Path) -> dict:
     }
 
 
+def system_relative_path(interpreter: str) -> Path | None:
+    """Map a safe /system interpreter path beneath an extracted system root."""
+    prefix = "/system/"
+    if not interpreter.startswith(prefix):
+        return None
+    relative = Path(interpreter[len(prefix):])
+    if relative.is_absolute() or not relative.parts or ".." in relative.parts:
+        return None
+    return relative
+
+
 def check_elf(path: Path, logical_path: str, arch: str, errors: list[str]) -> dict | None:
     if not path.is_file():
         errors.append(f"{logical_path} is missing or is not a regular file")
@@ -113,10 +124,7 @@ def check_elf(path: Path, logical_path: str, arch: str, errors: list[str]) -> di
             f"expected {expected_machine} for {arch}"
         )
     interpreter = info["interpreter"]
-    if interpreter and (
-        not interpreter.startswith("/system/")
-        or ".." in Path(interpreter).parts
-    ):
+    if interpreter and system_relative_path(interpreter) is None:
         errors.append(f"{logical_path} has unexpected ELF interpreter: {interpreter}")
     return info
 
@@ -201,10 +209,13 @@ def verify_system_root(
     report["checks"]["system_init"] = init
     if init and init.get("interpreter"):
         interpreter = init["interpreter"]
-        relative = interpreter.removeprefix("/system/")
-        loader = check_elf(
-            system_root / relative, interpreter, arch, errors
-        )
+        relative = system_relative_path(interpreter)
+        if relative is not None:
+            loader = check_elf(
+                system_root / relative, interpreter, arch, errors
+            )
+        else:
+            loader = None
         init["interpreter_exists"] = loader is not None
         report["checks"]["system_init_interpreter"] = loader
 
@@ -228,13 +239,16 @@ def verify_system_root(
         report["checks"]["first_stage_init"] = first
         if first and first.get("interpreter"):
             interpreter = first["interpreter"]
-            relative = interpreter.removeprefix("/system/")
-            loader = check_elf(
-                ramdisk_root / "system" / relative,
-                f"{interpreter} (boot ramdisk)",
-                arch,
-                errors,
-            )
+            relative = system_relative_path(interpreter)
+            if relative is not None:
+                loader = check_elf(
+                    ramdisk_root / "system" / relative,
+                    f"{interpreter} (boot ramdisk)",
+                    arch,
+                    errors,
+                )
+            else:
+                loader = None
             first["interpreter_exists_in_ramdisk"] = loader is not None
             report["checks"]["first_stage_interpreter"] = loader
     else:
