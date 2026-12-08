@@ -2,6 +2,7 @@
 # Build a real, source-compiled AOSP Generic System Image.
 set -Eeuo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 AOSP_BRANCH="${AOSP_BRANCH:-android17-release}"
 AOSP_TARGET="${AOSP_TARGET:-gsi_arm64-userdebug}"
 AOSP_WORKDIR="${AOSP_WORKDIR:-$PWD/aosp-workdir}"
@@ -23,6 +24,10 @@ for command in repo git python3 xz sha256sum df; do
     echo "::error::Missing required command: $command" >&2; exit 1;
   }
 done
+[[ -f "$SCRIPT_DIR/verify_system_init.py" ]] || {
+  echo "::error::Missing system-init preflight: $SCRIPT_DIR/verify_system_init.py" >&2
+  exit 1
+}
 [[ "$(uname -s)" == "Linux" ]] || {
   echo "::error::AOSP source builds require Linux" >&2; exit 1;
 }
@@ -59,10 +64,32 @@ m -j "$BUILD_JOBS" systemimage
 echo "::endgroup::"
 
 system_image="$product_out/system.img"
+system_root="$product_out/system"
 if [[ ! -s "$system_image" ]]; then
   echo "::error::No system.img was produced by AOSP" >&2
   exit 1
 fi
+if [[ ! -d "$system_root" ]]; then
+  echo "::error::AOSP did not retain its staged system tree at $system_root" >&2
+  exit 1
+fi
+
+# Catch a broken/mismatched second-stage init before packaging the image. The
+# arm64 A20s vendor has 32-bit executables, so keep its compatibility linker.
+target_arch="${AOSP_TARGET#gsi_}"
+target_arch="${target_arch%%-*}"
+preflight_args=()
+if [[ "$target_arch" == "arm64" ]]; then
+  preflight_args+=(--require-compat32)
+fi
+echo "::group::Preflight /system/bin/init and system APEXes"
+python3 "$SCRIPT_DIR/verify_system_init.py" \
+  --system-root "$system_root" \
+  --arch "$target_arch" \
+  "${preflight_args[@]}" \
+  --report "$DIST_DIR/init-preflight.json"
+echo "::endgroup::"
+
 filename="OverworldGSI-${AOSP_BRANCH}-${AOSP_TARGET}-system.img"
 cp --sparse=always "$system_image" "$DIST_DIR/$filename"
 (cd "$DIST_DIR" && sha256sum "$filename" > "$filename.sha256")
@@ -89,6 +116,7 @@ record = {
     "image": filename,
     "image_size_bytes": image.stat().st_size,
     "sha256": digest,
+    "init_preflight": "init-preflight.json",
     "note": "Generic source build, not proof of compatibility with an individual device.",
 }
 (dist / "build-info.json").write_text(json.dumps(record, indent=2) + "\n")
@@ -96,3 +124,4 @@ PY
 # Publish only compressed image, checksums, and build provenance.
 rm "$DIST_DIR/$filename"
 echo "Built source-compiled GSI: $DIST_DIR/$filename.xz"
+echo "Static init/APEX preflight: $DIST_DIR/init-preflight.json"

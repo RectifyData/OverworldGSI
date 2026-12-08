@@ -132,6 +132,15 @@ jobs:
           sha256sum -c -- *.xz.sha256
           python3 -m json.tool build-info.json >/dev/null
           test -s source-manifest.xml
+          test -s init-preflight.json
+          python3 -m json.tool init-preflight.json >/dev/null
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("init-preflight.json").read_text())
+          if report.get("status") != "PASS_STATIC_CHECKS":
+              raise SystemExit("init/APEX preflight did not pass")
+          PY
           for image in *.img.xz; do test -s "$image"; done
 
       - name: Publish a GitHub release
@@ -143,7 +152,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="aosp-${{ inputs.android_branch }}-${{ inputs.architecture }}-${{ github.run_number }}"
-          files=(dist/*.img.xz dist/*.sha256 dist/build-info.json dist/source-manifest.xml)
+          files=(dist/*.img.xz dist/*.sha256 dist/build-info.json dist/source-manifest.xml dist/init-preflight.json)
           for file in "${files[@]}"; do
             test -s "$file"
             test "$(stat -c%s "$file")" -lt 2147483648 || {

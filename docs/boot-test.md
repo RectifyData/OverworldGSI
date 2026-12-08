@@ -8,6 +8,36 @@ The lightweight `verify-and-release.yml` workflow runs on ordinary GitHub-hosted
 
 **This workflow cannot establish that Android booted.** It does not contain a kernel, vendor implementation, or a bootable Android system image.
 
+## System-init and APEX preflight
+
+Every AOSP GSI build now runs `scripts/verify_system_init.py` against the
+staged system tree before packaging. It checks that `/system/bin/init` is an
+executable ELF for the selected architecture, verifies its dynamic interpreter
+when present, checks the 32-bit compatibility linker for the ARM64 build, and
+checks the ZIP integrity and required container entries of the system APEXes,
+including a usable `com.android.runtime` package. The result is written to
+`dist/init-preflight.json`, included in build provenance and attached to a
+successful release. A failed preflight stops packaging.
+
+The GSI system image does **not** contain the target device's first-stage
+`/init`; that executable comes from the boot ramdisk. Inspect both halves
+against the exact image set used on the device by extracting the system image
+and ramdisk, then running:
+
+```bash
+python3 scripts/verify_system_init.py \
+  --system-root /path/to/extracted/system \
+  --ramdisk-root /path/to/extracted/ramdisk \
+  --arch arm64 \
+  --require-compat32 \
+  --report init-preflight.json
+```
+
+The optional ramdisk check validates its `/init` ELF and any dynamic linker
+that must be available before the system partition is mounted. It does not
+inspect vendor init scripts or prove that the binary can execute on the
+target kernel. These checks are static preflight only, not a device boot test.
+
 ## True GSI boot test
 
 The manually dispatched `build-aosp-gsi.yml` workflow requires a large **self-hosted** x86_64 Linux runner to download AOSP and compile the GSI. For `x86_64` variants, it then installs an AOSP Android Emulator image for the **same API level**, replaces only the emulator's system image with **the exact image just built** using `-system`, and cold-boots with wiped emulated user data.
